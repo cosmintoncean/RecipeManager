@@ -1,0 +1,163 @@
+import { describe, expect, it } from 'vitest';
+import { aggregate, type SourcedLine } from '../src/domain/aggregation.ts';
+import { multiplierFor, scaleLines } from '../src/domain/scaling.ts';
+import { generateShoppingList } from '../src/domain/shopping.ts';
+import { formatQuantity, parseQuantity } from '../src/domain/format.ts';
+import { resolveIngredient, suggestDuplicates, pairKey } from '../src/domain/matching.ts';
+import { parseIngredientLine, parseRecipeText } from '../src/domain/importText.ts';
+import { arrangeOcrLines } from '../src/domain/ocrText.ts';
+import { toCsv } from '../src/domain/exportList.ts';
+import { guessCategory } from '../src/domain/categoryGuess.ts';
+import type { PlanningRecipe } from '../src/domain/types.ts';
+
+const line = (name: string, quantity: number | null, unit: string, extra: Partial<SourcedLine> = {}): SourcedLine => ({
+  ingredientId: null, name, quantity, unit, categoryId: null, preferredUnit: null, densityGPerMl: null, source: 'r', ...extra,
+});
+const rows = (lines: SourcedLine[]) => aggregate(lines).map((r) => [r.name, r.quantity, r.unit]);
+
+const planned = (name: string, portions: number, multiplier: number, lines: SourcedLine[]): PlanningRecipe => ({
+  id: name, recipeId: name, multiplier, snapshot: { recipeId: name, name, portions, lines },
+});
+
+describe('scaling', () => {
+  const base = [line('Flour', 250, 'g'), line('Eggs', 2, 'piece'), line('Milk', 100, 'ml')];
+
+  it('scales from 2 to 4 portions without touching the original', () => {
+    expect(scaleLines(base, multiplierFor(2, 4)).map((l) => l.quantity)).toEqual([500, 4, 200]);
+    expect(base.map((l) => l.quantity)).toEqual([250, 2, 100]);
+  });
+  it('scales by 1.5x', () => {
+    expect(scaleLines(base, 1.5).map((l) => l.quantity)).toEqual([375, 3, 150]);
+  });
+  it('handles fractional quantities', () => {
+    expect(scaleLines([line('Sugar', 0.75, 'cup')], 1 / 3)[0].quantity).toBe(0.25);
+    expect(formatQuantity(1.5, 'tbsp')).toBe('1½ tbsp');
+    expect(parseQuantity('1 1/2')).toBe(1.5);
+    expect(parseQuantity('¾')).toBe(0.75);
+    expect(parseQuantity('1,5')).toBe(1.5);
+    expect(parseQuantity('abc')).toBeNull();
+    expect(rows([line('Oil', 1 / 3, 'cup'), line('Oil', 2 / 3, 'cup')])).toEqual([['Oil', 1, 'cup']]);
+  });
+  it('rejects a zero multiplier', () => {
+    expect(() => scaleLines(base, 0)).toThrow();
+  });
+});
+
+describe('aggregation', () => {
+  it('adds grams, ignoring case and stray spaces', () => {
+    expect(rows([line('Flour', 500, 'g'), line('  flour ', 250, 'grams')])).toEqual([['Flour', 750, 'g']]);
+  });
+  it('adds millilitres', () => {
+    expect(rows([line('Milk', 200, 'ml'), line('Milk', 300, 'ml')])).toEqual([['Milk', 500, 'ml']]);
+  });
+  it('adds tablespoons', () => {
+    expect(rows([line('Oil', 2, 'tbsp'), line('Oil', 3, 'tablespoons')])).toEqual([['Oil', 5, 'tbsp']]);
+  });
+  it('combines spoon sizes', () => {
+    expect(rows([line('Oil', 1, 'tbsp'), line('Oil', 1, 'tsp')])).toEqual([['Oil', 4, 'tsp']]);
+  });
+  it('converts between kg and g', () => {
+    expect(rows([line('Flour', 1, 'kg'), line('Flour', 500, 'g')])).toEqual([['Flour', 1.5, 'kg']]);
+    expect(aggregate([line('Flour', 1, 'kg'), line('Flour', 500, 'g')], { promoteLargeUnits: false })[0]).toMatchObject({ quantity: 1500, unit: 'g' });
+  });
+  it('keeps incompatible units apart', () => {
+    expect(rows([line('Garlic', 2, 'clove'), line('Garlic', 10, 'g'), line('Garlic', 1, 'piece')])).toHaveLength(3);
+  });
+  it('never turns volume into weight without a density', () => {
+    expect(rows([line('Flour', 100, 'g'), line('Flour', 2, 'tbsp')])).toEqual([['Flour', 100, 'g'], ['Flour', 2, 'tbsp']]);
+  });
+  it('uses a density only when the ingredient has one', () => {
+    const flour = { densityGPerMl: 0.5 };
+    expect(rows([line('Flour', 100, 'g', flour), line('Flour', 2, 'tbsp', flour)])).toEqual([['Flour', 115, 'g']]);
+  });
+  it('keeps "to taste" separate from measured amounts', () => {
+    expect(rows([line('Salt', 1, 'tsp'), line('Salt', null, 'to taste')])).toHaveLength(2);
+  });
+  it('joins different spellings that share an ingredient id', () => {
+    expect(rows([line('Tomato', 2, 'piece', { ingredientId: 't' }), line('Tomatoes', 3, 'piece', { ingredientId: 't' })]))
+      .toEqual([['Tomato', 5, 'piece']]);
+  });
+  it('produces the expected list for the three example recipes', () => {
+    const list = generateShoppingList([
+      planned('Chicken Alfredo', 2, 1, [line('Chicken', 300, 'g'), line('Pasta', 200, 'g'), line('Cream', 200, 'ml'), line('Parmesan', 50, 'g')]),
+      planned('Chicken Soup', 4, 1, [line('Chicken', 400, 'g'), line('Carrots', 200, 'g'), line('Onions', 150, 'g'), line('Olive oil', 2, 'tbsp')]),
+      planned('Pasta Bake', 3, 1, [line('Pasta', 250, 'g'), line('Parmesan', 100, 'g'), line('Cream', 150, 'ml')]),
+    ]);
+    expect(list.map((i) => [i.name, i.quantity, i.unit])).toEqual([
+      ['Carrots', 200, 'g'], ['Chicken', 700, 'g'], ['Cream', 350, 'ml'], ['Olive oil', 2, 'tbsp'],
+      ['Onions', 150, 'g'], ['Parmesan', 150, 'g'], ['Pasta', 450, 'g'],
+    ]);
+  });
+});
+
+describe('recalculating a list', () => {
+  const soup = (multiplier: number) => [planned('Soup', 2, multiplier, [line('Carrot', 100, 'g'), line('Salt', 1, 'tsp')])];
+
+  it('keeps ticks, notes, manual items and removals', () => {
+    const first = generateShoppingList(soup(1));
+    first[0] = { ...first[0], purchased: true, notes: 'organic' };
+    first[1] = { ...first[1], removed: true };
+    const manual = { ...first[0], id: 'm', key: 'manual:m', name: 'Napkins', manual: true };
+    const again = generateShoppingList(soup(1), [...first, manual]);
+    expect(again[0]).toMatchObject({ purchased: true, notes: 'organic' });
+    expect(again[1].removed).toBe(true);
+    expect(again.map((i) => i.name)).toContain('Napkins');
+  });
+  it('unticks an item when the plan needs more of it', () => {
+    const first = generateShoppingList(soup(1)).map((i) => ({ ...i, purchased: true }));
+    expect(generateShoppingList(soup(2), first)[0]).toMatchObject({ quantity: 200, purchased: false });
+  });
+  it('keeps an edited quantity until the calculation changes', () => {
+    const first = generateShoppingList(soup(1));
+    first[0] = { ...first[0], quantity: 500 };
+    expect(generateShoppingList(soup(1), first)[0].quantity).toBe(500);
+    expect(generateShoppingList(soup(3), first)[0].quantity).toBe(300);
+  });
+});
+
+describe('matching', () => {
+  const make = (id: string, canonicalName: string, aliases: string[] = []) => ({
+    id, canonicalName, aliases, categoryId: null, preferredUnit: null, densityGPerMl: null, notes: '',
+  });
+  const dictionary = [make('1', 'Tomato', ['Roma tomato']), make('2', 'Tomatoes'), make('3', 'Fresh tomato'), make('4', 'Tomato paste')];
+
+  it('resolves names and aliases exactly', () => {
+    expect(resolveIngredient(' ROMA  tomato', dictionary)?.id).toBe('1');
+    expect(resolveIngredient('tomato soup', dictionary)).toBeNull();
+  });
+  it('only suggests lookalikes, and respects "different"', () => {
+    expect(suggestDuplicates(dictionary, new Set())).toHaveLength(3);
+    expect(suggestDuplicates(dictionary, new Set([pairKey('1', '2')]))).toHaveLength(2);
+  });
+});
+
+describe('import and export', () => {
+  it('reads a pasted recipe', () => {
+    const parsed = parseRecipeText('Pancakes\nServes 4\nIngredients\n- 250 g flour\n- 2 eggs\n- 1 1/2 cups milk, warmed\n- salt to taste\nMethod\n1. Mix.\n2. Fry.');
+    expect(parsed.name).toBe('Pancakes');
+    expect(parsed.portions).toBe(4);
+    expect(parsed.ingredients.map((i) => [i.quantity, i.unit, i.displayName])).toEqual([
+      [250, 'g', 'flour'], [2, 'piece', 'eggs'], [1.5, 'cup', 'milk'], [null, 'to taste', 'salt'],
+    ]);
+    expect(parsed.instructions).toEqual(['Mix.', 'Fry.']);
+  });
+  it('reads amounts written after the name', () => {
+    expect(['Flour 250 g', 'Olive oil ..... 2 tbsp', 'Milk: 1 1/2 cups', 'Vitamin B 12'].map(parseIngredientLine).map((i) => [i.displayName, i.quantity, i.unit])).toEqual([
+      ['Flour', 250, 'g'], ['Olive oil', 2, 'tbsp'], ['Milk', 1.5, 'cup'], ['Vitamin B 12', null, ''],
+    ]);
+  });
+  it('rebuilds ingredient lines from a photographed table', () => {
+    const at = (text: string, x: number, y: number) => ({ text, x, y, width: 80, height: 20 });
+    expect(arrangeOcrLines([at('Flour', 200, 12), at('25O g', 10, 10), at('• 2 eggs', 10, 50), at('Milk', 10, 90), at('200 ml', 300, 93)]))
+      .toEqual(['250 g Flour', '2 eggs', 'Milk 200 ml']);
+    expect(arrangeOcrLines([at('2 eggs', 10, 10), at('1 onion', 300, 11)])).toEqual(['2 eggs', '1 onion']);
+  });
+  it('escapes CSV cells', () => {
+    const [item] = generateShoppingList([planned('r', 1, 1, [line('=SUM(A1), "x"', 1, 'g')])]);
+    expect(toCsv([item], [])).toContain('"\'=SUM(A1), ""x""",1,g,Other,no,');
+  });
+  it('guesses store categories', () => {
+    expect(['Chicken stock', 'Black pepper', 'Bell pepper', 'Eggs', 'Eggplant', 'Frozen peas'].map(guessCategory)).toEqual(
+      ['Pantry', 'Spices & Seasonings', 'Vegetables & Fruits', 'Dairy & Eggs', 'Vegetables & Fruits', 'Frozen']);
+  });
+});

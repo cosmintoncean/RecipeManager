@@ -1,0 +1,52 @@
+@import 'tailwindcss';
+
+:root {
+  --bg: #f7f5f0; --surface: #ffffff; --soft: #efece4; --line: #e3ded3; --ink: #27291f; --muted: #6f7062;
+  --accent: #5f7042; --accent-ink: #ffffff; --accent-soft: #e8ecdd; --danger: #a8402f;
+  color-scheme: light;
+}
+:root[data-theme='dark'] {
+  --bg: #1a1b17; --surface: #23241f; --soft: #2d2f28; --line: #3a3c33; --ink: #ecebe2; --muted: #a3a494;
+  --accent: #a8bd7c; --accent-ink: #1b2010; --accent-soft: #333a26; --danger: #e8897a;
+  color-scheme: dark;
+}
+
+@theme inline {
+  --color-bg: var(--bg);
+  --color-surface: var(--surface);
+  --color-soft: var(--soft);
+  --color-line: var(--line);
+  --color-ink: var(--ink);
+  --color-muted: var(--muted);
+  --color-accent: var(--accent);
+  --color-accent-ink: var(--accent-ink);
+  --color-accent-soft: var(--accent-soft);
+  --color-danger: var(--danger);
+  --font-sans: 'Segoe UI Variable Text', 'Segoe UI', system-ui, -apple-system, sans-serif;
+  --font-display: 'Sitka Display', 'Iowan Old Style', Georgia, serif;
+}
+
+html, body, #root { height: 100%; }
+body { background: var(--bg); color: var(--ink); font-family: var(--font-sans); font-size: 14px; }
+h1, h2, h3 { font-family: var(--font-display); }
+
+@layer components {
+  .field { width: 100%; background: var(--surface); border: 1px solid var(--line); border-radius: 0.6rem; padding: 0.45rem 0.7rem; color: var(--ink); transition: border-color 0.15s, box-shadow 0.15s; }
+  .field:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
+  .card { background: var(--surface); border: 1px solid var(--line); border-radius: 1rem; }
+  .chip { display: inline-flex; align-items: center; gap: 0.25rem; border-radius: 999px; background: var(--accent-soft); padding: 0.1rem 0.6rem; font-size: 12px; }
+}
+button:focus-visible, a:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+@keyframes rise { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+.rise { animation: rise 0.18s ease-out; }
+@media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
+
+.print-only { display: none; }
+@media print {
+  :root, :root[data-theme='dark'] { --bg: #fff; --surface: #fff; --ink: #000; --muted: #444; --line: #bbb; color-scheme: light; }
+  html, body, #root, main { height: auto; overflow: visible !important; background: #fff; }
+  .no-print { display: none !important; }
+  .print-only { display: block; }
+  li { break-inside: avoid; }
+}
