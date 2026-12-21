@@ -3,6 +3,7 @@ import { EMPTY_DRAFT, useApp } from '../store.tsx';
 import { Button, IconButton, PageHeader } from '../components/kit.tsx';
 import { exportBackup, exportRecipes, importRecipes, loadExamples, restoreBackup } from '../../data/backup.ts';
 import { addRecipeCategory, deleteRecipeCategory } from '../../data/ingredients.ts';
+import { getVersion } from '@tauri-apps/api/app';
 import { dataDir, openTextFile, saveTextFile, writeSafetyBackup } from '../platform.ts';
 
 function Section({ title, hint, children }: { title: string; hint?: ReactNode; children: ReactNode }) {
@@ -16,10 +17,11 @@ function Section({ title, hint, children }: { title: string; hint?: ReactNode; c
 }
 
 export function Settings() {
-  const { data, run, db, confirm, notify, setSetting, setDraft } = useApp();
+  const { data, run, db, confirm, notify, setSetting, setDraft, updater } = useApp();
   const [folder, setFolder] = useState('');
+  const [version, setVersion] = useState('');
   const [category, setCategory] = useState('');
-  useEffect(() => { dataDir().then(setFolder).catch(() => {}); }, []);
+  useEffect(() => { dataDir().then(setFolder).catch(() => {}); getVersion().then(setVersion).catch(() => {}); }, []);
   const today = new Date().toISOString().slice(0, 10);
   const fail = (e: unknown) => notify(e instanceof Error ? e.message : String(e), true);
 
@@ -82,8 +84,26 @@ export function Settings() {
         <Button icon="upload" onClick={importJson}>Import recipes (JSON)</Button>
         <Button onClick={() => run(() => loadExamples(db), 'Example recipes added')}>Load example recipes</Button>
       </Section>
-      <Section title="About" hint="Everything is stored on this computer. No account and no network connection needed.">
-        <p className="text-muted">Version 1.3.0{folder && <> · Data folder: <code className="select-all">{folder}</code></>}</p>
+      <Section title="Updates" hint="The app asks GitHub whether a newer version exists. Nothing about you or your recipes is sent. Updates are signed, so the app refuses a file that is not from its maker, and your data is backed up first.">
+        <label className="flex w-full items-center gap-2">
+          <input type="checkbox" className="h-4 w-4 accent-[var(--accent)]" checked={data.settings.checkForUpdates} onChange={(e) => setSetting({ checkForUpdates: e.target.checked })} />
+          Check for updates when the app starts
+        </label>
+        <label className="flex w-full items-center gap-2">
+          <input type="checkbox" className="h-4 w-4 accent-[var(--accent)]" disabled={!data.settings.checkForUpdates} checked={data.settings.autoInstallUpdates} onChange={(e) => setSetting({ autoInstallUpdates: e.target.checked })} />
+          Install updates automatically (otherwise you are asked first)
+        </label>
+        <Button icon="download" disabled={updater.state.kind === 'checking' || updater.state.kind === 'installing'} onClick={() => updater.checkNow('manual')}>Check for updates now</Button>
+        {updater.state.kind === 'available' && <Button variant="primary" onClick={() => updater.install()}>Install version {updater.state.version} and restart</Button>}
+        <p role="status" className="w-full text-muted">
+          {updater.state.kind === 'checking' && 'Checking…'}
+          {updater.state.kind === 'current' && 'You have the latest version.'}
+          {updater.state.kind === 'available' && `Version ${updater.state.version} is available.${updater.state.notes ? ` ${updater.state.notes}` : ''}`}
+          {updater.state.kind === 'error' && <span className="text-danger">{updater.state.message}</span>}
+        </p>
+      </Section>
+      <Section title="About" hint="Everything is stored on this computer. No account is needed, and the only network use is the update check above.">
+        <p className="text-muted">Version {version}{folder && <> · Data folder: <code className="select-all">{folder}</code></>}</p>
       </Section>
     </>
   );

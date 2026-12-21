@@ -5,7 +5,7 @@ Built with Tauri 2, React, TypeScript, Tailwind CSS and SQLite. No account, no n
 
 ## Install
 
-Run `release/Recipe Manager_1.3.0_x64-setup.exe`. The installer is not code-signed, so Windows
+Run `release/Recipe Manager_1.5.0_x64-setup.exe`. The installer is not code-signed, so Windows
 SmartScreen may warn you: choose **More info → Run anyway**.
 
 Your data is stored in `%APPDATA%\com.recipemanager.desktop\recipes.db` (the exact folder is shown under
@@ -35,6 +35,22 @@ Set `RECIPE_MANAGER_DATA_DIR` to use a different data folder, for example while 
 In the recipe editor, **Read from photo** takes a picture (or a pasted screenshot), recognises the text with the
 OCR built into Windows and lets you correct it before the ingredients are added. It runs offline. Printed text
 works much better than handwriting, unit words are understood in English only, and the picture is not kept.
+
+## Importing from a reel or a web page
+
+**Recipes → Import** takes a pasted caption, screenshots of on-screen text (several at once), or both, and fills in a
+draft you check before saving. Headings help but are not required. A link to the source can be kept with the recipe
+and opened later. Nothing is downloaded from the link, and speech in videos is not transcribed.
+
+## Updates
+
+On start the app asks GitHub (the latest release's `latest.json`) whether a newer version exists. It downloads it,
+checks the signature against the public key in `tauri.conf.json`, backs up the data to the data folder
+(`before-update-*.json`) and installs it. Settings → Updates can switch the check or the automatic install off.
+
+To publish a version: bump the version in `package.json`, `src-tauri/tauri.conf.json` and `src-tauri/Cargo.toml`, then run `.\scripts\release.ps1 -Notes "What changed"`. It needs the signing key at
+`~\.tauri\recipe-manager-update.key` and `gh` signed in. Keep the key private and backed up: without it installed
+copies cannot be updated, and a leaked key lets anyone push them an update. The update address must stay public.
 
 ## Calculation rules
 

@@ -10,6 +10,7 @@ use std::{fs, path::PathBuf, sync::Mutex};
 use tauri::ipc::{InvokeBody, Request};
 use tauri::{AppHandle, Manager, State, WebviewWindow};
 use tauri_plugin_dialog::DialogExt;
+use tauri_plugin_opener::OpenerExt;
 
 struct Store {
     conn: Mutex<Connection>,
@@ -121,14 +122,18 @@ fn open_text_file(app: AppHandle, window: WebviewWindow, extension: String) -> R
 
 /// Keeps a copy of the current data before something replaces it.
 #[tauri::command(async)]
-fn write_safety_backup(store: State<Store>, contents: String) -> Result<(), String> {
+fn write_safety_backup(store: State<Store>, contents: String, prefix: Option<String>) -> Result<(), String> {
+    let prefix = prefix.unwrap_or_else(|| "before-restore".into());
+    if prefix.is_empty() || !prefix.chars().all(|c| c.is_ascii_lowercase() || c == '-') {
+        return Err("Invalid backup name.".into());
+    }
     let folder = store.dir.join("backups");
     fs::create_dir_all(&folder).map_err(|e| e.to_string())?;
     let stamp = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .map_err(|e| e.to_string())?
         .as_secs();
-    fs::write(folder.join(format!("before-restore-{stamp}.json")), contents).map_err(|e| e.to_string())
+    fs::write(folder.join(format!("{prefix}-{stamp}.json")), contents).map_err(|e| e.to_string())
 }
 
 /// Text recognition for a picture sent as raw bytes.
@@ -140,6 +145,15 @@ fn recognize_text(request: Request) -> Result<Vec<ocr::Line>, String> {
     }
 }
 
+/// Hands a web address to the default browser. Anything that is not http or https is refused.
+#[tauri::command]
+fn open_link(app: AppHandle, url: String) -> Result<(), String> {
+    if !(url.starts_with("https://") || url.starts_with("http://")) {
+        return Err("Only web links can be opened.".into());
+    }
+    app.opener().open_url(url, None::<&str>).map_err(|e| e.to_string())
+}
+
 #[tauri::command]
 fn data_dir(store: State<Store>) -> String {
     store.dir.display().to_string()
@@ -148,6 +162,9 @@ fn data_dir(store: State<Store>) -> String {
 pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri_plugin_opener::init())
+        .plugin(tauri_plugin_process::init())
+        .plugin(tauri_plugin_updater::Builder::new().build())
         .setup(|app| {
             let dir = match std::env::var_os("RECIPE_MANAGER_DATA_DIR") {
                 Some(custom) => PathBuf::from(custom),
@@ -166,6 +183,7 @@ pub fn run() {
             open_text_file,
             write_safety_backup,
             data_dir,
+            open_link,
             recognize_text
         ])
         .run(tauri::generate_context!())

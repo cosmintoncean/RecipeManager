@@ -3,6 +3,7 @@ import type { Ingredient, Recipe, RecipeIngredient } from '../domain/types.ts';
 import { cleanName } from '../domain/normalize.ts';
 import { resolveIngredient } from '../domain/matching.ts';
 import { canonicalUnit, unitFamily } from '../domain/units.ts';
+import { cleanLink } from '../domain/links.ts';
 import { validateRecipe } from '../domain/validation.ts';
 import { insertIngredient, listIngredients, newIngredient } from './ingredients.ts';
 
@@ -14,7 +15,7 @@ export function emptyRecipe(): Recipe {
   const now = new Date().toISOString();
   return {
     id: crypto.randomUUID(), name: '', description: '', image: null, categoryId: null, defaultPortions: 2,
-    prepTime: null, cookTime: null, difficulty: '', instructions: [''], notes: '', tags: [],
+    prepTime: null, cookTime: null, difficulty: '', instructions: [''], notes: '', sourceUrl: '', tags: [],
     ingredients: [emptyLine()], createdAt: now, updatedAt: now, lastUsedAt: null,
   };
 }
@@ -27,7 +28,7 @@ export async function listRecipes(db: Db): Promise<Recipe[]> {
   const [rows, tags, lines] = await Promise.all([
     db.all<RecipeRow>(
       `SELECT id, name, description, image, category_id AS categoryId, default_portions AS defaultPortions,
-       prep_time AS prepTime, cook_time AS cookTime, difficulty, instructions, notes,
+       prep_time AS prepTime, cook_time AS cookTime, difficulty, instructions, notes, source_url AS sourceUrl,
        created_at AS createdAt, updated_at AS updatedAt, last_used_at AS lastUsedAt FROM recipe`,
     ),
     db.all<{ recipe_id: string; tag: string }>('SELECT recipe_id, tag FROM recipe_tag ORDER BY tag'),
@@ -67,15 +68,15 @@ export async function saveRecipe(db: Db, recipe: Recipe): Promise<void> {
   statements.push(
     stmt(
       `INSERT INTO recipe (id, name, description, image, category_id, default_portions, prep_time, cook_time, difficulty,
-       instructions, notes, created_at, updated_at, last_used_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+       instructions, notes, created_at, updated_at, last_used_at, source_url) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
        ON CONFLICT(id) DO UPDATE SET name = excluded.name, description = excluded.description, image = excluded.image,
        category_id = excluded.category_id, default_portions = excluded.default_portions, prep_time = excluded.prep_time,
        cook_time = excluded.cook_time, difficulty = excluded.difficulty, instructions = excluded.instructions,
-       notes = excluded.notes, updated_at = excluded.updated_at`,
+       notes = excluded.notes, source_url = excluded.source_url, updated_at = excluded.updated_at`,
       recipe.id, cleanName(recipe.name), recipe.description.trim(), recipe.image, recipe.categoryId,
       recipe.defaultPortions, recipe.prepTime, recipe.cookTime, recipe.difficulty,
       JSON.stringify(recipe.instructions.map((s) => s.trim()).filter(Boolean)), recipe.notes.trim(),
-      recipe.createdAt, new Date().toISOString(), recipe.lastUsedAt,
+      recipe.createdAt, new Date().toISOString(), recipe.lastUsedAt, cleanLink(recipe.sourceUrl),
     ),
     stmt('DELETE FROM recipe_tag WHERE recipe_id = ?', recipe.id),
     ...tags.map((tag) => stmt('INSERT INTO recipe_tag (recipe_id, tag) VALUES (?, ?)', recipe.id, tag)),

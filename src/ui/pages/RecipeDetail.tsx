@@ -7,7 +7,7 @@ import { deleteRecipe, duplicateOf, saveRecipe } from '../../data/recipes.ts';
 import { exportRecipes } from '../../data/backup.ts';
 import { scaleLines } from '../../domain/scaling.ts';
 import { formatNumber, formatQuantity } from '../../domain/format.ts';
-import { safeFileName, saveTextFile } from '../platform.ts';
+import { openLink, safeFileName, saveTextFile } from '../platform.ts';
 
 export function RecipeDetail({ id }: { id: string }) {
   const { data, go, run, db, confirm, addToPlan, draft, notify } = useApp();
@@ -47,6 +47,13 @@ export function RecipeDetail({ id }: { id: string }) {
         {recipe.difficulty && <span className="chip">{recipe.difficulty}</span>}
         {recipe.tags.map((t) => <span key={t} className="chip">#{t}</span>)}
       </div>
+
+      {recipe.sourceUrl && (
+        <div className="mb-5 flex flex-wrap items-center gap-2">
+          <Button className="no-print" onClick={() => openLink(recipe.sourceUrl).catch((e) => notify(String(e), true))}>Open source</Button>
+          <span className="min-w-0 select-all break-all text-xs text-muted">{recipe.sourceUrl}</span>
+        </div>
+      )}
 
       <div className="card no-print mb-5 flex flex-wrap items-center justify-between gap-4 p-4">
         <Scaler portions={recipe.defaultPortions} multiplier={multiplier} onChange={setMultiplier} />

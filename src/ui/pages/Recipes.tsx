@@ -1,10 +1,9 @@
 import { useState } from 'react';
 import { useApp } from '../store.tsx';
-import { Button, Empty, Field, IconButton, Modal, PageHeader } from '../components/kit.tsx';
+import { ImportRecipe } from '../components/ImportRecipe.tsx';
+import { Button, Empty, Field, IconButton, PageHeader } from '../components/kit.tsx';
 import { RecipeImage, totalTime } from '../components/RecipeImage.tsx';
-import { emptyLine, emptyRecipe } from '../../data/recipes.ts';
 import { loadExamples } from '../../data/backup.ts';
-import { parseRecipeText } from '../../domain/importText.ts';
 import { formatNumber } from '../../domain/format.ts';
 import { normalizeName } from '../../domain/normalize.ts';
 import type { Recipe } from '../../domain/types.ts';
@@ -22,34 +21,6 @@ export function filterRecipes(recipes: Recipe[], query: string, category: string
       if (sort === 'time') return (totalTime(a) ?? Infinity) - (totalTime(b) ?? Infinity) || a.name.localeCompare(b.name);
       return a.name.localeCompare(b.name);
     });
-}
-
-function PasteImport({ onClose }: { onClose: () => void }) {
-  const { go } = useApp();
-  const [text, setText] = useState('');
-  const open = () => {
-    const parsed = parseRecipeText(text);
-    const recipe: Recipe = {
-      ...emptyRecipe(),
-      name: parsed.name,
-      defaultPortions: parsed.portions || 2,
-      instructions: parsed.instructions.length ? parsed.instructions : [''],
-      ingredients: parsed.ingredients.length ? parsed.ingredients.map((i) => ({ ...emptyLine(), ...i })) : [emptyLine()],
-    };
-    onClose();
-    go({ page: 'edit', initial: recipe });
-  };
-  return (
-    <Modal title="Import from pasted text" onClose={onClose} wide>
-      <p className="mb-3 text-muted">Put the title on the first line, then “Ingredients” and “Method” headings. You can check everything before saving.</p>
-      <textarea autoFocus aria-label="Recipe text" className="field h-64 font-mono text-sm" value={text} onChange={(e) => setText(e.target.value)}
-        placeholder={'Pancakes\nServes 4\nIngredients\n250 g flour\n2 eggs\nMethod\nMix and fry.'} />
-      <div className="mt-4 flex justify-end gap-2">
-        <Button onClick={onClose}>Cancel</Button>
-        <Button variant="primary" disabled={!text.trim()} onClick={open}>Review recipe</Button>
-      </div>
-    </Modal>
-  );
 }
 
 export function Recipes() {
@@ -73,7 +44,7 @@ export function Recipes() {
   return (
     <>
       <PageHeader title="Recipes" subtitle={`${shown.length} of ${data.recipes.length}`}>
-        <Button icon="upload" onClick={() => setPasting(true)}>Paste text</Button>
+        <Button icon="upload" onClick={() => setPasting(true)}>Import</Button>
         <Button variant="primary" icon="plus" onClick={() => go({ page: 'edit' })}>Add recipe</Button>
       </PageHeader>
       <div className="mb-5 flex flex-wrap items-end gap-3">
@@ -146,7 +117,7 @@ export function Recipes() {
           ))}
         </ul>
       )}
-      {pasting && <PasteImport onClose={() => setPasting(false)} />}
+      {pasting && <ImportRecipe onClose={() => setPasting(false)} />}
     </>
   );
 }

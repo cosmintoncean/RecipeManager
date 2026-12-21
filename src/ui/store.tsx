@@ -5,7 +5,9 @@ import { listRecipes } from '../data/recipes.ts';
 import { listSessions, saveSession, snapshotOf } from '../data/sessions.ts';
 import { DEFAULT_SETTINGS, loadSettings, saveSettings, type Settings } from '../data/settings.ts';
 import type { Category, Ingredient, PlanningRecipe, PlanningSession, Recipe } from '../domain/types.ts';
-import { tauriDb } from './platform.ts';
+import { exportBackup } from '../data/backup.ts';
+import { tauriDb, writeSafetyBackup } from './platform.ts';
+import { useUpdater } from './updates.ts';
 import { Button, Modal } from './components/kit.tsx';
 
 export type Route =
@@ -155,6 +157,19 @@ function useAppState() {
     [run],
   );
 
+  const updater = useUpdater({
+    ready,
+    enabled: data.settings.checkForUpdates,
+    automatic: data.settings.autoInstallUpdates,
+    beforeInstall: async () => { await writeSafetyBackup(await exportBackup(tauriDb), 'before-update'); },
+  });
+  /** Installing restarts the app, so unsaved edits are asked about first. */
+  const installUpdate = useCallback(async () => {
+    if (dirty.current && !(await confirm('Install the update now?', 'This recipe has unsaved changes, and the app restarts to update.', 'Install'))) return;
+    dirty.current = false;
+    await updater.install();
+  }, [confirm, updater.install]);
+
   const answer = (ok: boolean) => {
     confirmation?.resolve(ok);
     setConfirmation(null);
@@ -179,7 +194,7 @@ function useAppState() {
     </>
   );
 
-  return { db: tauriDb, data, ready, fatal, route, go, run, notify, confirm, draft, setDraft, addToPlan, updateSession, setSetting, dirty, dialogs };
+  return { db: tauriDb, data, ready, fatal, route, go, run, notify, confirm, draft, setDraft, addToPlan, updateSession, setSetting, dirty, dialogs, updater: { ...updater, install: installUpdate } };
 }
 
 const Context = createContext<ReturnType<typeof useAppState> | null>(null);

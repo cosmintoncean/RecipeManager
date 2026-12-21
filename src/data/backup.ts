@@ -1,5 +1,6 @@
 import { type Db, type SqlValue, type Statement, stmt } from './db.ts';
 import type { Recipe } from '../domain/types.ts';
+import { cleanLink } from '../domain/links.ts';
 import { listIngredients, listCategories } from './ingredients.ts';
 import { emptyRecipe, emptyLine, listRecipes, saveRecipe } from './recipes.ts';
 
@@ -55,6 +56,7 @@ export async function exportRecipes(db: Db, only?: string[]): Promise<string> {
           difficulty: r.difficulty,
           instructions: r.instructions,
           notes: r.notes,
+          sourceUrl: r.sourceUrl,
           tags: r.tags,
           ingredients: r.ingredients.map((l) => ({
             name: l.displayName,
@@ -95,6 +97,7 @@ export async function importRecipes(db: Db, json: string): Promise<number> {
       difficulty: (['Easy', 'Medium', 'Hard'] as const).find((d) => d === raw.difficulty) ?? '',
       instructions: list(raw.instructions).map(text),
       notes: text(raw.notes),
+      sourceUrl: cleanLink(text(raw.sourceUrl)),
       tags: list(raw.tags).map(text),
       ingredients: (list(raw.ingredients) as Record<string, unknown>[]).map((l) => ({
         ...emptyLine(),

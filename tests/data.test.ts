@@ -31,6 +31,23 @@ describe('storage', () => {
     expect((await listRecipes(db)).length).toBe(3);
   });
 
+  it('upgrades a database from before source links, keeping its recipes', async () => {
+    await db.batch([{ sql: 'ALTER TABLE recipe DROP COLUMN source_url' }, { sql: 'PRAGMA user_version = 1' }]);
+    await migrate(db);
+    const recipes = await listRecipes(db);
+    expect(recipes.map((r) => r.sourceUrl)).toEqual(['', '', '']);
+  });
+
+  it('keeps the source link through saving, JSON export and import', async () => {
+    const [first] = await listRecipes(db);
+    await saveRecipe(db, { ...first, sourceUrl: 'https://www.instagram.com/reel/abc/?igsh=1' });
+    const json = await exportRecipes(db, [first.id]);
+    const other = memoryDb();
+    await migrate(other);
+    await importRecipes(other, json);
+    expect((await listRecipes(other))[0].sourceUrl).toBe('https://www.instagram.com/reel/abc/');
+  });
+
   it('shares one dictionary entry between recipes', async () => {
     expect((await listIngredients(db)).map((i) => i.canonicalName).filter((n) => n === 'Chicken')).toHaveLength(1);
   });

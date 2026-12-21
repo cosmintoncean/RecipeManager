@@ -39,6 +39,8 @@ const MIGRATIONS: string[][] = [
     `CREATE INDEX shopping_item_session ON shopping_list_item(session_id)`,
     `CREATE TABLE app_setting (key TEXT PRIMARY KEY, value TEXT NOT NULL)`,
   ],
+  // 2: where a recipe came from, such as a link to a reel.
+  [`ALTER TABLE recipe ADD COLUMN source_url TEXT NOT NULL DEFAULT ''`],
 ];
 
 function seed(): Statement[] {

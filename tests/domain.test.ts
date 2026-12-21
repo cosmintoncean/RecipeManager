@@ -5,6 +5,7 @@ import { generateShoppingList } from '../src/domain/shopping.ts';
 import { formatQuantity, parseQuantity } from '../src/domain/format.ts';
 import { resolveIngredient, suggestDuplicates, pairKey } from '../src/domain/matching.ts';
 import { parseIngredientLine, parseRecipeText } from '../src/domain/importText.ts';
+import { cleanLink } from '../src/domain/links.ts';
 import { arrangeOcrLines } from '../src/domain/ocrText.ts';
 import { toCsv } from '../src/domain/exportList.ts';
 import { guessCategory } from '../src/domain/categoryGuess.ts';
@@ -160,4 +161,61 @@ describe('import and export', () => {
     expect(['Chicken stock', 'Black pepper', 'Bell pepper', 'Eggs', 'Eggplant', 'Frozen peas'].map(guessCategory)).toEqual(
       ['Pantry', 'Spices & Seasonings', 'Vegetables & Fruits', 'Dairy & Eggs', 'Vegetables & Fruits', 'Frozen']);
   });
+});
+
+describe('captions and links', () => {
+it('reads a social media caption with emoji, hashtags and chatter', () => {
+  const r = parseRecipeText(`Creamy Garlic Pasta 🍝🔥 #pasta #dinner
+Save this for later!
+Serves 2 | Prep 5 mins
+🛒 Ingredients:
+• 200g spaghetti
+• 2-3 cloves garlic, minced
+• a pinch of chilli flakes
+For the sauce:
+• 100 ml cream
+• salt to taste
+👩‍🍳 Method
+1️⃣ Boil the pasta.
+2️⃣ Fry the garlic, add cream and toss.
+Follow for more 🙌
+https://www.instagram.com/reel/abc123/?igsh=xyz`);
+  expect(r.name).toEqual('Creamy Garlic Pasta');
+  expect(r.portions).toEqual(2);
+  expect(r.prepTime).toEqual(5);
+  expect(r.sourceUrl).toEqual('https://www.instagram.com/reel/abc123/');
+  expect(r.ingredients.map((i) => [i.quantity, i.unit, i.displayName]).slice(0, 3)).toEqual([[200, 'g', 'spaghetti'], [2, 'clove', 'garlic'], [1, 'pinch', 'chilli flakes']]);
+  expect(r.ingredients[1].preparation).toEqual('up to 3, minced');
+  expect(r.ingredients.length).toEqual(5);
+  expect(r.instructions).toEqual(['Boil the pasta.', 'Fry the garlic, add cream and toss.']);
+});
+
+it('reads a caption without headings', () => {
+  const r = parseRecipeText(`Banana pancakes
+My favourite lazy breakfast, you have to try it.
+2 bananas
+2 eggs
+50 g oats
+Cinnamon
+Mash the bananas and mix in the eggs.
+Fry small pancakes in a hot pan until golden
+on both sides.`);
+  expect(r.name).toEqual('Banana pancakes');
+  expect(r.description).toEqual('My favourite lazy breakfast, you have to try it.');
+  expect(r.ingredients.map((i) => i.displayName)).toEqual(['bananas', 'eggs', 'oats', 'Cinnamon']);
+  expect(r.instructions).toEqual(['Mash the bananas and mix in the eggs.', 'Fry small pancakes in a hot pan until golden on both sides.']);
+});
+
+it('reads ingredients written on one line and leaves a nameless list unnamed', () => {
+  const r = parseRecipeText('Omelette\nIngredients: 3 eggs, 20 g butter, 30 g cheese');
+  expect(r.ingredients.map((i) => i.displayName)).toEqual(['eggs', 'butter', 'cheese']);
+  expect(parseRecipeText('200 g flour\n2 eggs').name).toEqual('');
+});
+
+it('only keeps ordinary web links', () => {
+  expect(cleanLink('instagram.com/reel/a?utm_source=x')).toEqual('https://instagram.com/reel/a');
+  expect(cleanLink('javascript:alert(1)')).toEqual('');
+  expect(cleanLink('file:///C:/Windows/notepad.exe')).toEqual('');
+  expect(cleanLink('not a link')).toEqual('');
+});
 });

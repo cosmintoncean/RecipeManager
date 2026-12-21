@@ -6,6 +6,7 @@ import { resolveIngredient } from '../../domain/matching.ts';
 import { UNITS, canonicalUnit, unitFamily } from '../../domain/units.ts';
 import { parseQuantity, round } from '../../domain/format.ts';
 import type { Difficulty, Recipe, RecipeIngredient } from '../../domain/types.ts';
+import { cleanLink } from '../../domain/links.ts';
 import { readImage } from '../platform.ts';
 import { PhotoIngredients } from '../components/PhotoIngredients.tsx';
 import type { ParsedLine } from '../../domain/importText.ts';
@@ -56,6 +57,7 @@ export function RecipeEditor({ id, initial }: { id?: string; initial?: Recipe })
   const save = async () => {
     const bad = lines.find((l) => l.amount.trim() && parseQuantity(l.amount) === null);
     if (bad) return notify(`“${bad.amount}” is not a quantity. Use a number or a fraction such as 1 1/2.`, true);
+    if (recipe.sourceUrl.trim() && !cleanLink(recipe.sourceUrl)) return notify('The source link must be a web address, or left empty.', true);
     const complete: Recipe = {
       ...recipe,
       defaultPortions: parseQuantity(portions) ?? 0,
@@ -95,6 +97,7 @@ export function RecipeEditor({ id, initial }: { id?: string; initial?: Recipe })
             <option value="">Not set</option><option>Easy</option><option>Medium</option><option>Hard</option>
           </select>
         </Field>
+        <Field label="Source link (reel or page)" className="sm:col-span-4"><input className="field" placeholder="https://…" value={recipe.sourceUrl} onChange={(e) => set({ sourceUrl: e.target.value })} /></Field>
         <Field label="Tags (comma separated)" className="sm:col-span-3"><input className="field" value={tagText} onChange={(e) => { touch(); setTagText(e.target.value); }} /></Field>
         <div className="sm:col-span-4">
           <span className="mb-1 block text-xs font-semibold uppercase tracking-wide text-muted">Cover image</span>

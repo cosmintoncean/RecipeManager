@@ -10,7 +10,9 @@ export const tauriDb: Db = {
 export const saveTextFile = (defaultName: string, extension: string, contents: string) =>
   invoke<boolean>('save_text_file', { defaultName, extension, contents });
 export const openTextFile = (extension: string) => invoke<string | null>('open_text_file', { extension });
-export const writeSafetyBackup = (contents: string) => invoke('write_safety_backup', { contents });
+export const writeSafetyBackup = (contents: string, prefix = 'before-restore') => invoke('write_safety_backup', { contents, prefix });
+/** Opens a web link in the default browser. */
+export const openLink = (url: string) => invoke('open_link', { url });
 export const dataDir = () => invoke<string>('data_dir');
 
 /** Runs Windows' own text recognition on this computer; the picture is not sent anywhere. */

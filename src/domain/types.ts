@@ -39,6 +39,7 @@ export interface Recipe {
   difficulty: Difficulty;
   instructions: string[];
   notes: string;
+  sourceUrl: string;
   tags: string[];
   ingredients: RecipeIngredient[];
   createdAt: string;

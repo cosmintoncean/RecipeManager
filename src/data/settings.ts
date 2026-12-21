@@ -5,9 +5,14 @@ export interface Settings {
   promoteLargeUnits: boolean;
   recipeView: 'grid' | 'list';
   groupShoppingList: boolean;
+  checkForUpdates: boolean;
+  autoInstallUpdates: boolean;
 }
 
-export const DEFAULT_SETTINGS: Settings = { theme: 'light', promoteLargeUnits: true, recipeView: 'grid', groupShoppingList: true };
+export const DEFAULT_SETTINGS: Settings = {
+  theme: 'light', promoteLargeUnits: true, recipeView: 'grid', groupShoppingList: true,
+  checkForUpdates: true, autoInstallUpdates: true,
+};
 
 export async function loadSettings(db: Db): Promise<Settings> {
   const rows = await db.all<{ key: string; value: string }>('SELECT key, value FROM app_setting');
