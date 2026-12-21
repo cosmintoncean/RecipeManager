@@ -2,6 +2,7 @@
 //! All recipe and shopping logic lives in the TypeScript domain layer.
 
 mod ocr;
+mod speech;
 
 use rusqlite::{params_from_iter, types::Value as Sql, types::ValueRef, Connection};
 use serde::Deserialize;
@@ -155,6 +156,32 @@ fn open_link(app: AppHandle, url: String) -> Result<(), String> {
 }
 
 #[tauri::command]
+fn speech_status(store: State<Store>) -> speech::Status {
+    speech::status(&store.dir)
+}
+
+/// Downloads the speech model; progress arrives as "speech-download" events.
+#[tauri::command(async)]
+fn speech_download(app: AppHandle, store: State<Store>) -> Result<(), String> {
+    speech::download(&app, &store.dir)
+}
+
+#[tauri::command(async)]
+fn speech_remove(store: State<Store>) -> Result<(), String> {
+    speech::remove(&store.dir)
+}
+
+/// Speech to text for audio sent as raw bytes; the language code travels in a header.
+#[tauri::command(async)]
+fn transcribe_audio(app: AppHandle, store: State<Store>, request: Request) -> Result<String, String> {
+    let language = request.headers().get("language").and_then(|v| v.to_str().ok()).unwrap_or("en").to_string();
+    match request.body() {
+        InvokeBody::Raw(bytes) => speech::transcribe(&app, &store.dir, bytes, &language),
+        _ => Err("No audio was received.".into()),
+    }
+}
+
+#[tauri::command]
 fn data_dir(store: State<Store>) -> String {
     store.dir.display().to_string()
 }
@@ -184,6 +211,10 @@ pub fn run() {
             write_safety_backup,
             data_dir,
             open_link,
+            speech_status,
+            speech_download,
+            speech_remove,
+            transcribe_audio,
             recognize_text
         ])
         .run(tauri::generate_context!())

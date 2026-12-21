@@ -7,6 +7,8 @@ export interface ParsedLine {
   quantity: number | null;
   unit: string;
   preparation: string;
+  /** Where a line came from, when that needs checking, such as "heard in the video". */
+  notes?: string;
 }
 
 export interface ParsedRecipe {

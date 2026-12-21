@@ -1,9 +1,6 @@
 <#
-  Builds a signed installer and publishes it as a GitHub release that installed copies update from.
-  Usage:  .\scripts\release.ps1 -Notes "What changed"
-  Needs:  the signing key at ~\.tauri\recipe-manager-update.key (never commit it; losing it means
-          every installed copy must be reinstalled by hand), and `gh` signed in.
-  Bump the version in package.json, src-tauri/tauri.conf.json and src-tauri/Cargo.toml first.
+  Builds a signed installer and publishes it as a GitHub release.
+  Usage:  .\scripts\release.ps1 -Notes "What changed" [-DryRun]
 #>
 param([string]$Notes = '', [string]$Repo = 'cosmintoncean/RecipeManager', [switch]$DryRun)
 $ErrorActionPreference = 'Stop'

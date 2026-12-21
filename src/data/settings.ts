@@ -7,11 +7,12 @@ export interface Settings {
   groupShoppingList: boolean;
   checkForUpdates: boolean;
   autoInstallUpdates: boolean;
+  speechLanguage: 'en' | 'auto';
 }
 
 export const DEFAULT_SETTINGS: Settings = {
   theme: 'light', promoteLargeUnits: true, recipeView: 'grid', groupShoppingList: true,
-  checkForUpdates: true, autoInstallUpdates: true,
+  checkForUpdates: true, autoInstallUpdates: true, speechLanguage: 'en',
 };
 
 export async function loadSettings(db: Db): Promise<Settings> {

@@ -5,6 +5,8 @@ import { generateShoppingList } from '../src/domain/shopping.ts';
 import { formatQuantity, parseQuantity } from '../src/domain/format.ts';
 import { resolveIngredient, suggestDuplicates, pairKey } from '../src/domain/matching.ts';
 import { parseIngredientLine, parseRecipeText } from '../src/domain/importText.ts';
+import { combineRecipes, numberWordsToDigits, parseSpoken } from '../src/domain/spoken.ts';
+import { framesDiffer, mergeFrameLines } from '../src/domain/frames.ts';
 import { cleanLink } from '../src/domain/links.ts';
 import { arrangeOcrLines } from '../src/domain/ocrText.ts';
 import { toCsv } from '../src/domain/exportList.ts';
@@ -218,4 +220,41 @@ it('only keeps ordinary web links', () => {
   expect(cleanLink('file:///C:/Windows/notepad.exe')).toEqual('');
   expect(cleanLink('not a link')).toEqual('');
 });
+});
+
+describe('screen recordings', () => {
+  it('keeps each on-screen line once, preferring the fuller reading', () => {
+    expect(mergeFrameLines([
+      ['Ingredients', '2 egg'],
+      ['Ingredients', '2 eggs', '1 tbsp oil'],
+      ['2 eggs', '2 tbsp oil', '1 tbsp oi'],
+    ])).toEqual(['Ingredients', '2 eggs', '1 tbsp oil', '2 tbsp oil']);
+  });
+  it('tells a changed picture from a still one', () => {
+    expect(framesDiffer(new Uint8Array([10, 10, 10]), new Uint8Array([11, 10, 10]))).toBe(false);
+    expect(framesDiffer(new Uint8Array([10, 10, 10]), new Uint8Array([90, 10, 10]))).toBe(true);
+  });
+  it('turns spoken numbers into digits', () => {
+    expect(numberWordsToDigits('two and a half cups, half a teaspoon, twenty five grams, a quarter cup')).toBe('2.5 cups, 0.5 teaspoon, 25 grams, 0.25 cup');
+  });
+  it('reads a spoken recipe', () => {
+    const r = parseSpoken(`Hi everyone, today we're making creamy garlic pasta. You'll need 200 grams of spaghetti, two cloves of garlic, half a cup of cream and a pinch of chilli flakes. First, boil the pasta in salted water for 10 minutes. Then add the garlic and the cream to a pan. Crack 2 eggs into a bowl. Season with salt and serve. Thanks for watching!`);
+    expect(r.name).toBe('Creamy Garlic Pasta');
+    expect(r.ingredients.map((i) => [i.quantity, i.unit, i.displayName])).toEqual([
+      [200, 'g', 'spaghetti'], [2, 'clove', 'garlic'], [0.5, 'cup', 'cream'], [1, 'pinch', 'chilli flakes'], [2, 'piece', 'eggs'],
+    ]);
+    expect(r.instructions).toEqual(['Boil the pasta in salted water for 10 minutes.', 'Add the garlic and the cream to a pan.', 'Crack 2 eggs into a bowl.', 'Season with salt and serve.']);
+  });
+  it('adds heard ingredients that the screen text missed, and prefers the screen steps', () => {
+    const screen = parseRecipeText('Pasta\nIngredients\n200 g spaghetti\nMethod\n1. Boil.\n2. Mix.');
+    const heard = parseSpoken('Add 200 grams of spaghetti and 3 tbsp of olive oil. Boil it. Mix it well.');
+    const both = combineRecipes(screen, heard);
+    expect(both.ingredients.map((i) => i.displayName)).toEqual(['spaghetti', 'olive oil']);
+    expect(both.ingredients[1].notes).toBe('heard in the video');
+    expect(both.instructions).toEqual(['Boil.', 'Mix.']);
+  });
+  it('does not repeat an ingredient the speech spelled differently', () => {
+    const both = combineRecipes(parseRecipeText('Pasta\n1 pinch chilli flakes'), parseSpoken('Add a pinch of chili flakes.'));
+    expect(both.ingredients.map((i) => i.displayName)).toEqual(['chilli flakes']);
+  });
 });

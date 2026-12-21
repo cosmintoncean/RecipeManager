@@ -1,58 +1,77 @@
 # Recipe Manager
 
 A local-first Windows desktop app for keeping recipes and turning several of them into one shopping list.
-Built with Tauri 2, React, TypeScript, Tailwind CSS and SQLite. No account, no network.
 
-## Install
+No account, no cloud storage, and no internet connection needed for everyday use. Optional update checks connect to GitHub.
 
-Run `release/Recipe Manager_1.5.0_x64-setup.exe`. The installer is not code-signed, so Windows
-SmartScreen may warn you: choose **More info → Run anyway**.
+![Recipes](docs/screenshots/recipes.png)
 
-Your data is stored in `%APPDATA%\com.recipemanager.desktop\recipes.db` (the exact folder is shown under
-Settings). Installing a newer version over an old one keeps it.
+## Features
 
-## Develop
+- **Recipes.** Create, edit, duplicate and delete recipes, with ingredients, ordered steps, notes, times, difficulty, tags,
+  categories and a cover image. Search, filter and sort. Keep a link to where a recipe came from.
+- **Scaling.** Change the number of portions or multiply a recipe. The original is never modified.
+- **Meal planner and shopping lists.** Pick recipes and portions, and get one combined list. Quantities are added with
+  safe unit conversion, ingredients are matched through aliases, and the list can be ticked off, extended by hand and
+  exported to the clipboard, TXT, CSV or print/PDF. Saved lists keep a snapshot of their recipes.
+- **Ingredients from a photo.** Read an ingredient list from a picture or pasted screenshot with the OCR built into Windows.
+- **Import from social media.** Paste a caption, add screenshots, or add a screen recording of a reel. The app builds a draft
+  recipe for you to check before saving.
+- **Backup and sharing.** Back up everything to one file, or export and import recipes as JSON.
+- Light and dark themes.
 
-Needs Node 22.13 or newer, Rust, and the Visual Studio C++ build tools.
+| | |
+|---|---|
+| ![Recipe with scaling](docs/screenshots/recipe.png) | ![Meal planner](docs/screenshots/planner.png) |
+| ![Shopping list](docs/screenshots/shopping-list.png) | |
 
-    npm install
-    npm run app          # run with live reload
-    npm test             # calculation and storage tests
-    npm run installer    # build the installer (src-tauri/target/release/bundle/nsis)
+## Download and installation
 
-Set `RECIPE_MANAGER_DATA_DIR` to use a different data folder, for example while testing.
+1. Open the [latest release](https://github.com/cosmintoncean/RecipeManager/releases/latest) and download
+   `RecipeManager_<version>_x64-setup.exe`.
+2. Run it. The installer is not code-signed, so Windows SmartScreen (or some antivirus programs) may warn about it:
+   choose **More info → Run anyway**.
+3. Installing a newer version over an old one keeps your recipes.
 
-## Layout
+Requires 64-bit Windows 10 or 11.
 
-    src/domain   scaling, units, aggregation, matching, import/export. Pure TypeScript, no UI or database.
-    src/data     SQLite schema, migrations and queries, written against a two-method `Db` interface.
-    src/ui       React screens.
-    src-tauri    SQLite bridge and file dialogs.
-    tests        run the domain and data layers against an in-memory SQLite.
+### Updates
 
-## Ingredients from a photo
+Recipe Manager checks for new versions when it starts and installs them automatically. Updates are cryptographically
+verified before installation, and your data is backed up before an update is applied. You can switch update checks and
+automatic installation off, or check by hand, under **Settings → Updates**.
 
-In the recipe editor, **Read from photo** takes a picture (or a pasted screenshot), recognises the text with the
-OCR built into Windows and lets you correct it before the ingredients are added. It runs offline. Printed text
-works much better than handwriting, unit words are understood in English only, and the picture is not kept.
+## Privacy and data storage
 
-## Importing from a reel or a web page
+Everything is stored on your computer in a SQLite database at `%APPDATA%\com.recipemanager.desktop\recipes.db`
+(the exact folder is shown under **Settings → About**). Your recipes are never uploaded anywhere.
 
-**Recipes → Import** takes a pasted caption, screenshots of on-screen text (several at once), or both, and fills in a
-draft you check before saving. Headings help but are not required. A link to the source can be kept with the recipe
-and opened later. Nothing is downloaded from the link, and speech in videos is not transcribed.
+The app uses the network only to:
 
-## Updates
+- check GitHub for a new version, when it starts and every 12 hours while it runs (can be switched off);
+- download the optional speech model, only when you click the button for it;
+- open a recipe's source link in your browser, only when you click **Open source**.
 
-On start the app asks GitHub (the latest release's `latest.json`) whether a newer version exists. It downloads it,
-checks the signature against the public key in `tauri.conf.json`, backs up the data to the data folder
-(`before-update-*.json`) and installs it. Settings → Updates can switch the check or the automatic install off.
+## Backup and restore
 
-To publish a version: bump the version in `package.json`, `src-tauri/tauri.conf.json` and `src-tauri/Cargo.toml`, then run `.\scripts\release.ps1 -Notes "What changed"`. It needs the signing key at
-`~\.tauri\recipe-manager-update.key` and `gh` signed in. Keep the key private and backed up: without it installed
-copies cannot be updated, and a leaked key lets anyone push them an update. The update address must stay public.
+Under **Settings** you can **Back up everything** to one file (recipes, images, ingredients, lists and settings) and
+restore it later, on this or another computer. **Export recipes (JSON)** shares recipes without the rest. Before a
+restore or an update, the app also saves a safety copy in its data folder.
 
-## Calculation rules
+## Importing recipes
+
+**Recipes → Import** takes a pasted caption, screenshots (several at once), a screen recording, or any mix, and fills in a
+draft recipe. Headings such as "Ingredients" and "Method" help but are not required; emoji, hashtags and "follow for more"
+lines are ignored. You review and correct everything before it is saved.
+
+A **screen recording** (MP4, up to 20 minutes) is read two ways: text that appears on screen is recognised frame by frame,
+and speech is written down on your computer with [whisper.cpp](https://github.com/ggml-org/whisper.cpp). Speech needs a
+one-time download of a 488 MB model (`ggml-small.bin` from Hugging Face), checked against a fixed checksum. Reading speech
+takes about as long as the video.
+
+**Read from photo**, in the recipe editor, does the same for a photo of an ingredient list.
+
+## How quantities are combined
 
 - Ingredients are the same when their names match ignoring case and spacing, or through an alias.
   Look-alikes such as "Carrot" and "Carrots" are only suggested for merging.
@@ -63,9 +82,18 @@ copies cannot be updated, and a leaked key lets anyone push them an update. The 
 - A saved list keeps a copy of its recipes. Editing or deleting a recipe does not change it until you choose
   "Use the new version" in the planner. "Recalculate" applies current aliases, merges and densities.
 
-## Not included
+## Limitations
 
-- **Automatic updates.** These need a place to publish releases and a signing key. Tauri's updater plugin
-  can be added once you have both. Until then, update by running a newer installer.
-- **macOS builds.** Nothing is Windows-specific in the code, but it has not been built or tried on a Mac.
-- **Database changes:** append a new entry to `MIGRATIONS` in `src/data/schema.ts`; never edit a released one.
+- **Windows only.** Nothing in the code is Windows-specific apart from OCR, but macOS and Linux builds have not been tried.
+- **Unsigned installer.** Expect a SmartScreen warning, and possibly an antivirus false alarm on a new release.
+- **Text recognition.** Printed text works much better than handwriting. Unit words are understood in English only.
+- **Speech.** English by default (automatic language detection is less accurate). Amounts and steps found in speech are a
+  rough draft, and ingredients that only came from speech are marked "heard in the video". Very old PCs without
+  modern CPU instructions may not run speech recognition.
+- **Videos.** Only formats Windows can play work; iPhone HEVC recordings may be refused. Nothing is downloaded from a link.
+- **Reordering.** Ingredients and steps are moved with up and down buttons, not drag and drop.
+- **No sync.** Data lives on one computer; use backup and restore to move it.
+
+## Development
+
+See [CONTRIBUTING.md](CONTRIBUTING.md).

@@ -3,6 +3,7 @@ import { EMPTY_DRAFT, useApp } from '../store.tsx';
 import { Button, IconButton, PageHeader } from '../components/kit.tsx';
 import { exportBackup, exportRecipes, importRecipes, loadExamples, restoreBackup } from '../../data/backup.ts';
 import { addRecipeCategory, deleteRecipeCategory } from '../../data/ingredients.ts';
+import { SpeechModel } from '../components/SpeechModel.tsx';
 import { getVersion } from '@tauri-apps/api/app';
 import { dataDir, openTextFile, saveTextFile, writeSafetyBackup } from '../platform.ts';
 
@@ -83,6 +84,16 @@ export function Settings() {
         <Button icon="download" disabled={!data.recipes.length} onClick={() => save(`recipes-${today}.json`, () => exportRecipes(db))}>Export recipes (JSON)</Button>
         <Button icon="upload" onClick={importJson}>Import recipes (JSON)</Button>
         <Button onClick={() => run(() => loadExamples(db), 'Example recipes added')}>Load example recipes</Button>
+      </Section>
+      <Section title="Speech recognition" hint="Lets Import write down what is said in a screen recording. It runs on this computer and needs a one-time download of a speech model from Hugging Face; nothing is downloaded until you click.">
+        <SpeechModel />
+        <label className="flex items-center gap-2">
+          Spoken language
+          <select className="field !w-auto" value={data.settings.speechLanguage} onChange={(e) => setSetting({ speechLanguage: e.target.value as 'en' | 'auto' })}>
+            <option value="en">English</option>
+            <option value="auto">Detect automatically (less accurate)</option>
+          </select>
+        </label>
       </Section>
       <Section title="Updates" hint="The app asks GitHub whether a newer version exists. Nothing about you or your recipes is sent. Updates are signed, so the app refuses a file that is not from its maker, and your data is backed up first.">
         <label className="flex w-full items-center gap-2">
